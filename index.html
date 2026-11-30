@@ -8,59 +8,75 @@
 <style>
   :root { --ink:#1b2430; --muted:#5b6675; --line:#c9d1dc; --accent:#b3361b; --accent-ink:#fff; --ok:#1d6b3a; --bad:#a11d1d; }
   * { box-sizing: border-box; }
-  body { margin:0; padding:14px; font:16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fff; }
-  h1 { font-size:18px; margin:0 0 12px; }
-  h2 { font-size:16px; margin:22px 0 0; padding-top:14px; border-top:1.5px solid var(--line); }
-  label { display:block; font-weight:600; margin:12px 0 4px; }
-  select, input { width:100%; padding:11px 10px; font:inherit; border:1.5px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  [hidden] { display:none !important; }
+  body { margin:0; padding:10px; font:15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fff; }
+  h1 { font-size:16px; margin:0 0 6px; }
+  label { display:block; font-weight:600; margin:8px 0 3px; }
+  select, input { width:100%; padding:9px 10px; font:inherit; border:1.5px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
   select:focus, input:focus, button:focus-visible { outline:3px solid #f1b04c; outline-offset:1px; }
-  .hint { color:var(--muted); font-size:14px; margin:4px 0 0; }
+  .hint { color:var(--muted); font-size:13px; margin:3px 0 0; }
   button { font:inherit; font-weight:600; cursor:pointer; border-radius:6px; }
-  .primary { width:100%; margin-top:14px; padding:12px; border:0; background:var(--accent); color:var(--accent-ink); }
+  .primary { width:100%; margin-top:10px; padding:10px; border:0; background:var(--accent); color:var(--accent-ink); }
   .primary:disabled { opacity:.5; cursor:default; }
-  #results { list-style:none; margin:14px 0 0; padding:0; }
-  #results li { margin:0 0 8px; }
-  #results button { width:100%; text-align:left; padding:11px 12px; border:1.5px solid var(--line); background:#fff; color:var(--ink); font-weight:500; }
+  .tabs { display:flex; gap:0; margin:12px 0 0; border-bottom:2px solid var(--line); }
+  .tab { flex:1; padding:9px 6px; border:0; background:none; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-2px; border-radius:0; }
+  .tab.on { color:var(--ink); border-bottom-color:var(--accent); }
+  #results { list-style:none; margin:10px 0 0; padding:0; }
+  #results li { margin:0 0 6px; }
+  #results button { width:100%; text-align:left; padding:9px 10px; border:1.5px solid var(--line); background:#fff; color:var(--ink); font-weight:500; }
   #results button:hover { border-color:var(--accent); }
-  #status { margin-top:14px; min-height:1.4em; font-weight:600; }
+  #status { margin-top:10px; min-height:1.3em; font-weight:600; }
   #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
 </style>
 </head>
 <body>
 <h1>Move unit</h1>
 
-<label for="unit">Unit</label>
-<select id="unit" disabled><option>Loading units…</option></select>
+<div id="signinBox" hidden>
+  <p>Sign in to ArcGIS Online to move units.</p>
+  <button id="signinBtn" class="primary" type="button">Sign in</button>
+</div>
 
-<h2>Move to a mapped feature</h2>
-<label for="feature">Helispot or drop point</label>
-<select id="feature" disabled><option>Loading features…</option></select>
-<button id="moveFeature" class="primary" disabled>Move to feature</button>
+<div id="appBox">
+  <label for="unit">Unit</label>
+  <select id="unit" disabled><option>Loading units…</option></select>
 
-<h2>Move to an address</h2>
-<label for="place">New location</label>
-<input id="place" type="text" autocomplete="off" placeholder="18th St &amp; Irvine Ave, Clearlake CA" disabled>
-<p class="hint">Street address, cross streets with the city, or latitude, longitude.</p>
-<button id="find" class="primary" disabled>Find location</button>
+  <div class="tabs" role="tablist">
+    <button id="tabFeature" class="tab on" type="button" role="tab" aria-selected="true">To a feature</button>
+    <button id="tabAddress" class="tab" type="button" role="tab" aria-selected="false">To an address</button>
+  </div>
 
-<ul id="results"></ul>
+  <section id="panelFeature">
+    <label for="feature">Helispot, drop point, ICP, camp</label>
+    <select id="feature" disabled><option>Loading features…</option></select>
+    <button id="moveFeature" class="primary" type="button" disabled>Move to feature</button>
+  </section>
+
+  <section id="panelAddress" hidden>
+    <label for="place">New location</label>
+    <input id="place" type="text" autocomplete="off" placeholder="Address, cross streets + city, or lat, long" disabled>
+    <button id="find" class="primary" type="button" disabled>Find location</button>
+    <ul id="results"></ul>
+  </section>
+</div>
+
 <div id="status" role="status" aria-live="polite"></div>
 
 <script src="https://js.arcgis.com/4.31/"></script>
 <script>
 /* ===== EDIT THESE ===== */
 const CONFIG = {
-  // Your units layer: REST URL ending in /FeatureServer/0 (or the layer number)
+  // Client ID from your ArcGIS Online "Developer credentials" item.
+  // Leave as is until you have one; the page then uses the older sign-in window.
+  clientId: "FuOsqLqRh4n6yID2",
+  portalUrl: "https://www.arcgis.com",
+
   layerUrl: "https://services8.arcgis.com/im2wMQ93z5AFliYf/arcgis/rest/services/MEDICAL_RESOURCES/FeatureServer/0",
-  // Field holding each unit's name (what shows in the dropdown)
   nameField: "ResourceID",
-  // Date field to stamp with the time of each move. Set to null to skip.
-  lastUpdatedField: "null",
-  // Optional [longitude, latitude] near the incident. Ranks nearby address matches first.
+  // Date field stamped on each move. Use null (no quotes) if the layer has no such field.
+  lastUpdatedField: null,
   searchCenter: null,
-  // Optional: limit the unit dropdown, e.g. "UnitType = 'AMB'". Use "1=1" for all.
   unitFilter: "1=1",
-  // Mapped features units can be moved to. Add more lines to add more layers.
   featureLayers: [
     { label: "Helispots",   nameField: "Label", url: "https://services8.arcgis.com/im2wMQ93z5AFliYf/arcgis/rest/services/Helispots_ExportFeatures_n/FeatureServer/0" },
     { label: "Drop Points", nameField: "Label", url: "https://services8.arcgis.com/im2wMQ93z5AFliYf/arcgis/rest/services/DropPoints_ExportFeatures_n/FeatureServer/0" },
@@ -73,33 +89,60 @@ const GEOCODER = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeS
 
 require([
   "esri/layers/FeatureLayer", "esri/rest/locator", "esri/geometry/Point",
-  "esri/geometry/support/webMercatorUtils", "esri/Graphic", "esri/identity/IdentityManager"
-], function (FeatureLayer, locator, Point, webMercatorUtils, Graphic, esriId) {
+  "esri/geometry/support/webMercatorUtils", "esri/Graphic",
+  "esri/identity/IdentityManager", "esri/identity/OAuthInfo"
+], function (FeatureLayer, locator, Point, webMercatorUtils, Graphic, esriId, OAuthInfo) {
 
   const $ = id => document.getElementById(id);
   const unitSel = $("unit"), featSel = $("feature"), featBtn = $("moveFeature"),
-        place = $("place"), findBtn = $("find"), results = $("results"), statusEl = $("status");
-let layer, oidField, units = [], features = [];
-
-  // Remember the sign-in for this browser tab so a reload does not ask again
-  const CRED_KEY = "moveUnitSignIn";
-  function saveCreds() {
-    try { sessionStorage.setItem(CRED_KEY, JSON.stringify(esriId.toJSON())); } catch (e) {}
-  }
-  try {
-    const saved = sessionStorage.getItem(CRED_KEY);
-    if (saved) esriId.initialize(JSON.parse(saved));
-  } catch (e) {}
-  window.addEventListener("pagehide", saveCreds);
-  document.addEventListener("visibilitychange", saveCreds);
-  setInterval(saveCreds, 10000);
+        place = $("place"), findBtn = $("find"), results = $("results"), statusEl = $("status"),
+        signinBox = $("signinBox"), signinBtn = $("signinBtn");
+  let layer, oidField, units = [], features = [], started = false;
 
   function say(msg, kind) { statusEl.textContent = msg; statusEl.className = kind || ""; }
 
+  // ---- Tabs ----
+  function showTab(which) {
+    const feat = which === "feature";
+    $("panelFeature").hidden = !feat; $("panelAddress").hidden = feat;
+    $("tabFeature").classList.toggle("on", feat); $("tabAddress").classList.toggle("on", !feat);
+    $("tabFeature").setAttribute("aria-selected", feat); $("tabAddress").setAttribute("aria-selected", !feat);
+    results.innerHTML = "";
+  }
+  $("tabFeature").onclick = () => showTab("feature");
+  $("tabAddress").onclick = () => showTab("address");
+
+  // ---- Sign-in ----
+  const useOAuth = CONFIG.clientId && !/^PASTE/.test(CONFIG.clientId);
+  const sharingUrl = CONFIG.portalUrl + "/sharing";
+
+  async function start() {
+    if (!useOAuth) { init(); return; }
+    const info = new OAuthInfo({
+      appId: CONFIG.clientId, portalUrl: CONFIG.portalUrl, popup: true,
+      popupCallbackUrl: new URL("oauth-callback.html", location.href).href
+    });
+    esriId.registerOAuthInfos([info]);
+    // Some SDK versions need this; harmless if the SDK already handled the response.
+    window.addEventListener("arcgis:auth:hash", e => { try { esriId.setOAuthResponseHash(e.detail); } catch (_) {} });
+    try { await esriId.checkSignInStatus(sharingUrl); init(); }
+    catch (e) { signinBox.hidden = false; $("appBox").hidden = true; }
+  }
+
+  signinBtn.onclick = async () => {
+    try {
+      await esriId.getCredential(sharingUrl);
+      signinBox.hidden = true; $("appBox").hidden = false; say("");
+      init();
+    } catch (e) { say("Sign-in was cancelled or blocked. Allow pop-ups for this page and try again.", "bad"); }
+  };
+
+  // ---- Load layers ----
   async function init() {
+    if (started) return; started = true;
     try {
       layer = new FeatureLayer({ url: CONFIG.layerUrl });
-      await layer.load();               // prompts for sign-in if the layer is private
+      await layer.load();
       oidField = layer.objectIdField;
       if (!layer.capabilities.operations.supportsUpdate) {
         say("This layer does not allow editing. Turn on editing in the layer settings.", "bad"); return;
@@ -107,7 +150,7 @@ let layer, oidField, units = [], features = [];
       await loadUnits();
       unitSel.disabled = place.disabled = findBtn.disabled = false;
       say("");
-    } catch (e) { say("Could not open the layer: " + (e.message || e), "bad"); return; }
+    } catch (e) { started = false; say("Could not open the layer: " + (e.message || e), "bad"); return; }
     await loadFeatures();
   }
 
@@ -122,7 +165,6 @@ let layer, oidField, units = [], features = [];
     if (!units.length) say("No units found. Check unitFilter and nameField in the page settings.", "bad");
   }
 
-  // Load helispots, drop points, etc. A layer that fails to load is skipped, not fatal.
   async function loadFeatures() {
     featSel.innerHTML = ""; features = [];
     const failed = [];
@@ -146,20 +188,17 @@ let layer, oidField, units = [], features = [];
         if (group.children.length) featSel.appendChild(group);
       } catch (e) { failed.push(cfg.label); }
     }
-    if (!features.length) {
-      featSel.innerHTML = "<option>No features available</option>";
-    } else {
-      featSel.disabled = featBtn.disabled = false;
-    }
+    if (!features.length) featSel.innerHTML = "<option>No features available</option>";
+    else featSel.disabled = featBtn.disabled = false;
     if (failed.length) say("Could not load: " + failed.join(", ") + ". Check that you have access to those layers.", "bad");
   }
 
-  // Latitude, longitude typed directly, e.g. "38.9582, -122.6264"
+  // ---- Address search ----
   function parseLatLon(text) {
     const m = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
     if (!m) return null;
     let a = parseFloat(m[1]), b = parseFloat(m[2]);
-    if (Math.abs(a) > 90) [a, b] = [b, a];          // accept lon, lat order too
+    if (Math.abs(a) > 90) [a, b] = [b, a];
     if (Math.abs(a) > 90 || Math.abs(b) > 180) return null;
     return { lat: a, lon: b };
   }
@@ -177,9 +216,9 @@ let layer, oidField, units = [], features = [];
       } else {
         const params = { address: { SingleLine: text }, maxLocations: 5, countryCode: "USA", forStorage: true };
         if (CONFIG.searchCenter) params.location = new Point({ longitude: CONFIG.searchCenter[0], latitude: CONFIG.searchCenter[1] });
-        const cred = esriId.findCredential(CONFIG.layerUrl);
+        const cred = esriId.findCredential(sharingUrl) || esriId.findCredential(CONFIG.layerUrl);
         const c = await locator.addressToLocations(GEOCODER, params, cred ? { query: { token: cred.token } } : {});
-        matches = c.map(x => ({ label: x.address, lon: x.location.longitude, lat: x.location.latitude, score: x.score }));
+        matches = c.map(x => ({ label: x.address, lon: x.location.longitude, lat: x.location.latitude }));
       }
       if (!matches.length) { say("No match. Add the city and state, or try cross streets.", "bad"); return; }
       say("Tap the correct location to move " + unitSel.selectedOptions[0].text + ".");
@@ -192,7 +231,7 @@ let layer, oidField, units = [], features = [];
     finally { findBtn.disabled = false; }
   }
 
-  // Write a new geometry (already in the units layer's coordinate system) to the selected unit.
+  // ---- Save the move ----
   async function saveMove(geom, label) {
     const u = units[unitSel.value];
     if (!u) { say("Pick a unit first.", "bad"); return; }
@@ -219,16 +258,28 @@ let layer, oidField, units = [], features = [];
 
   function moveToFeature() {
     const f = features[featSel.value];
-    if (!f) { say("Pick a helispot or drop point first.", "bad"); return; }
-    saveMove(f.point, f.name + " (" + f.group.replace(/s$/, "") + ")");
+    if (!f) { say("Pick a feature first.", "bad"); return; }
+    saveMove(f.point, f.name + " (" + f.group + ")");
   }
 
   findBtn.addEventListener("click", find);
   featBtn.addEventListener("click", moveToFeature);
   place.addEventListener("keydown", e => { if (e.key === "Enter") find(); });
-  init();
+  start();
 });
 </script>
 </body>
 </html>
 
+
+
+
+
+
+  
+
+ 
+   
+      
+  
+ 
